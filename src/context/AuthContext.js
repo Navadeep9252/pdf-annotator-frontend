@@ -1,0 +1,67 @@
+import React, { createContext, useState, useContext, useEffect } from 'react';
+import { authService } from '../services/auth';
+import jwtDecode from 'jwt-decode';
+
+const AuthContext = createContext();
+
+export const useAuth = () => {
+  return useContext(AuthContext);
+};
+
+export const AuthProvider = ({ children }) => {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const user = localStorage.getItem('user');
+    
+    if (token && user) {
+      // Check if token is expired
+      try {
+        const decoded = jwtDecode(token);
+        if (decoded.exp * 1000 < Date.now()) {
+          logout();
+        } else {
+          setCurrentUser(JSON.parse(user));
+          // Verify token is still valid
+          authService.getCurrentUser()
+            .then(response => {
+              setCurrentUser(response.data.user);
+              localStorage.setItem('user', JSON.stringify(response.data.user));
+            })
+            .catch(() => {
+              logout();
+            });
+        }
+      } catch (error) {
+        logout();
+      }
+    }
+    setLoading(false);
+  }, []);
+
+  const login = (token, user) => {
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(user));
+    setCurrentUser(user);
+  };
+
+  const logout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setCurrentUser(null);
+  };
+
+  const value = {
+    currentUser,
+    login,
+    logout,
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {!loading && children}
+    </AuthContext.Provider>
+  );
+};
